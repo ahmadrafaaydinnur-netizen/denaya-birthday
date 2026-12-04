@@ -137,19 +137,65 @@ function openPhotoForm(type,index=null) {
   if(!isAdmin) return;
   const old=index===null?{title:"",caption:"",image:""}:data[type][index];
   showModal(`<h3>${index===null?"Add a photo":"Edit photo"}</h3><div class="field"><label>Photo</label><input id="photoFile" type="file" accept="image/*"></div><div class="field"><label>Title</label><input id="photoTitle" value="${escapeHtml(old.title)}" placeholder="A lovely day"></div><div class="field"><label>Caption / story</label><textarea id="photoCaption">${escapeHtml(old.caption)}</textarea></div><p class="tiny">Pilih gambar baru atau pertahankan gambar lama.</p><button class="btn primary" onclick="savePhoto('${type}',${index===null?"null":index})">Save photo</button>`);
-}
+|"";
+    if(file) image_path=await uploadImage(file, type);
+    const title=document.getElementById("photoTit}
+
 async function savePhoto(type,index) {
   try {
-    const file=document.getElementById("photoFile").files[0],old=index===null?{}:data[type][index];
-    let image_path=old.image_path||"";
-    if(file) image_path=await uploadImage(file, type);
-    const title=document.getElementById("photoTitle").value,caption=document.getElementById("photoCaption").value;
-    const row={section:type,title,caption,event_date:null,image_path,sort_order:index===null?data[type].length:(index)};
-    if(index===null) { const {data:created,error}=await supabaseClient.from("scrapbook_items").insert(row).select("id").single(); if(error) throw error; }
-    else { const {error}=await supabaseClient.from("scrapbook_items").update(row).eq("id",old.id); if(error) throw error; }
-    await loadCloud(); closeModal();
-  } catch(e) { alert("Gagal menyimpan foto: "+e.message); }
+    const key = type === "memory" ? "memories" : type;
+
+    if (!Array.isArray(data[key])) {
+      throw new Error("Bagian foto tidak ditemukan: " + type);
+    }
+
+    const file = document.getElementById("photoFile").files[0];
+    const old = index === null ? {} : data[key][index];
+
+    if (index !== null && !old) {
+      throw new Error("Foto tidak ditemukan.");
+    }
+
+    let image_path = old.image_path || "";
+    if (file) {
+      image_path = await uploadImage(file, type);
+    }
+
+    const title = document.getElementById("photoTitle").value;
+    const caption = document.getElementById("photoCaption").value;
+
+    const row = {
+      section: key === "memories" ? "memory" : key,
+      title,
+      caption,
+      event_date: null,
+      image_path,
+      sort_order: index === null ? data[key].length : index
+    };
+
+    if (index === null) {
+      const { error } = await supabaseClient
+        .from("scrapbook_items")
+        .insert(row);
+
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseClient
+        .from("scrapbook_items")
+        .update(row)
+        .eq("id", old.id);
+
+      if (error) throw error;
+    }
+
+    await loadCloud();
+    closeModal();
+
+  } catch(e) {
+    alert("Gagal menyimpan foto: " + e.message);
+  }
 }
+
 function editPhoto(type,i){openPhotoForm(type,i)}
 async function deletePhoto(type,i) {
   if(!isAdmin||!confirm("Hapus foto ini?")) return;
