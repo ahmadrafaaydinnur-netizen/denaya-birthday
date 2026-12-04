@@ -1,24 +1,33 @@
-// Denaya Birthday Website — Supabase cloud edition
-// Frontend-safe key only. Never put a Supabase secret/service_role key here.
+
+// ======================================================
+// DENAYA BIRTHDAY WEBSITE — SUPABASE CLOUD EDITION
+// ======================================================
 
 const SUPABASE_URL = "https://hmjzxzfknhpmcsdqphxl.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_kH6NM2ZmgkgiZbp9E59mDg_UlnyWBSn";
 const BUCKET = "denaya-media";
 const DB_KEY = "denayaBirthday_v1";
 
-// Birthday: 5 December 2026, 00:00 WIB
+// 5 December 2026, 00:00 WIB
 const birthdayMoment = new Date("2026-12-05T00:00:00+07:00").getTime();
 
 let birthdayShown = false;
 let supabaseClient = null;
 let isAdmin = false;
-let data = loadLocal();
+let fireworksFrame = null;
+
+// ======================================================
+// DEFAULT DATA
+// ======================================================
+
+// PENTING: blankData harus dibuat sebelum loadLocal dipanggil.
 
 const blankData = {
   settings: {
     welcome: "Some people make ordinary days feel a little more special. This little website is a place to keep the photos, stories, and moments worth remembering.",
     letter: "Happy birthday, Denaya!\n\nI hope this new chapter brings you happiness, laughter, and countless beautiful memories. Thank you for being part of so many little moments worth keeping.\n\nWith love ♡",
     cover: "",
+    cover_path: "",
     aboutYouPath: "",
     tattooedHeartPath: ""
   },
@@ -27,8 +36,10 @@ const blankData = {
   stories: []
 };
 
+let data = loadLocal();
+
 // ======================================================
-// BIRTHDAY LOCK SYSTEM
+// BIRTHDAY TIME SYSTEM
 // ======================================================
 
 function isBirthdayUnlocked() {
@@ -46,8 +57,11 @@ function getBirthdayTimeLeft() {
   };
 }
 
+// ======================================================
+// LETTER
+// ======================================================
+
 function openLetter() {
-  // Always check the actual current time before showing the letter.
   if (!isBirthdayUnlocked()) {
     const time = getBirthdayTimeLeft();
 
@@ -103,7 +117,6 @@ function openLetter() {
     return;
   }
 
-  // The letter is only displayed after midnight WIB.
   showModal(`
     <h3>Dear Denaya ♡</h3>
 
@@ -115,23 +128,21 @@ function openLetter() {
   `);
 }
 
-// Make the function available to HTML onclick attributes.
 window.openLetter = openLetter;
 
-// Extra protection for the letter button.
-// This catches clicks on HTML elements whose onclick calls openLetter().
+// Prevent early clicks on letter buttons.
 document.addEventListener("click", function(event) {
+  if (!(event.target instanceof Element)) return;
+
   const trigger = event.target.closest('[onclick*="openLetter"]');
 
-  if (!trigger) return;
+  if (!trigger || isBirthdayUnlocked()) return;
 
-  if (!isBirthdayUnlocked()) {
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
 
-    openLetter();
-  }
+  openLetter();
 }, true);
 
 // ======================================================
@@ -140,11 +151,21 @@ document.addEventListener("click", function(event) {
 
 function loadLocal() {
   try {
+    const saved = JSON.parse(localStorage.getItem(DB_KEY) || "{}");
+
     return {
       ...structuredClone(blankData),
-      ...JSON.parse(localStorage.getItem(DB_KEY) || "{}")
+      ...saved,
+      settings: {
+        ...blankData.settings,
+        ...(saved.settings || {})
+      },
+      memories: saved.memories || [],
+      ariana: saved.ariana || [],
+      stories: saved.stories || []
     };
-  } catch {
+  } catch (error) {
+    console.warn("Local data could not be loaded:", error);
     return structuredClone(blankData);
   }
 }
@@ -168,12 +189,20 @@ function escapeHtml(s = "") {
 }
 
 function showModal(html) {
-  document.getElementById("modalBody").innerHTML = html;
-  document.getElementById("modal").classList.add("show");
+  const body = document.getElementById("modalBody");
+  const modal = document.getElementById("modal");
+
+  if (!body || !modal) {
+    console.error("Modal elements were not found.");
+    return;
+  }
+
+  body.innerHTML = html;
+  modal.classList.add("show");
 }
 
 function closeModal() {
-  document.getElementById("modal").classList.remove("show");
+  document.getElementById("modal")?.classList.remove("show");
 }
 
 function imageMarkup(src, alt) {
@@ -194,8 +223,11 @@ function status(id, msg) {
 function setAdminUI(user) {
   isAdmin = !!user;
 
-  document.getElementById("adminLoginPanel").hidden = isAdmin;
-  document.getElementById("adminControls").hidden = !isAdmin;
+  const loginPanel = document.getElementById("adminLoginPanel");
+  const controls = document.getElementById("adminControls");
+
+  if (loginPanel) loginPanel.hidden = isAdmin;
+  if (controls) controls.hidden = !isAdmin;
 
   document.querySelectorAll(".admin-only").forEach(el => {
     el.hidden = !isAdmin;
@@ -346,8 +378,8 @@ async function ensureSettingsRow() {
 // ======================================================
 
 async function adminLogin() {
-  const email = document.getElementById("adminEmail").value.trim();
-  const password = document.getElementById("adminPassword").value;
+  const email = document.getElementById("adminEmail")?.value.trim();
+  const password = document.getElementById("adminPassword")?.value;
 
   if (!email || !password) {
     status("loginStatus", "Masukkan email dan password admin.");
@@ -380,6 +412,8 @@ async function adminLogin() {
 }
 
 async function adminLogout() {
+  if (!supabaseClient) return;
+
   await supabaseClient.auth.signOut();
   setAdminUI(null);
 }
@@ -431,19 +465,28 @@ async function initCloud() {
 // ======================================================
 
 function render() {
-  document.getElementById("welcomeText").textContent =
-    data.settings.welcome || "";
+  const welcomeText = document.getElementById("welcomeText");
+  const welcomeInput = document.getElementById("welcomeInput");
+  const letterInput = document.getElementById("letterInput");
+  const coverPreview = document.getElementById("coverPreview");
 
-  document.getElementById("welcomeInput").value =
-    data.settings.welcome || "";
+  if (welcomeText) {
+    welcomeText.textContent = data.settings.welcome || "";
+  }
 
-  document.getElementById("letterInput").value =
-    data.settings.letter || "";
+  if (welcomeInput) {
+    welcomeInput.value = data.settings.welcome || "";
+  }
 
-  document.getElementById("coverPreview").innerHTML =
-    data.settings.cover
+  if (letterInput) {
+    letterInput.value = data.settings.letter || "";
+  }
+
+  if (coverPreview) {
+    coverPreview.innerHTML = data.settings.cover
       ? imageMarkup(data.settings.cover, "Cover photo")
       : "<div class='placeholder'>♡<br><br>Your favourite photo goes here<br><span class='tiny'>Add it in Edit My Website</span></div>";
+  }
 
   renderGallery("memories", "memoryGallery");
   renderGallery("ariana", "arianaGallery");
@@ -462,6 +505,8 @@ function renderGallery(type, id) {
   const key = type === "memory" ? "memories" : type;
   const items = data[key] || [];
   const root = document.getElementById(id);
+
+  if (!root) return;
 
   root.innerHTML = items.length
     ? items.map((x, i) => `
@@ -484,6 +529,8 @@ function renderGallery(type, id) {
 
 function renderTimeline() {
   const root = document.getElementById("timeline");
+  if (!root) return;
+
   const items = data.stories || [];
 
   root.innerHTML = items.length
@@ -518,6 +565,8 @@ function openPhotoForm(type, index = null) {
   const old = index === null
     ? { title: "", caption: "", image: "" }
     : data[key][index];
+
+  if (!old) return;
 
   showModal(`
     <h3>${index === null ? "Add a photo" : "Edit photo"}</h3>
@@ -612,7 +661,9 @@ async function deletePhoto(type, i) {
   if (!isAdmin || !confirm("Hapus foto ini?")) return;
 
   const key = type === "memory" ? "memories" : type;
-  const old = data[key][i];
+  const old = data[key]?.[i];
+
+  if (!old) return;
 
   const { error } = await supabaseClient
     .from("scrapbook_items")
@@ -639,6 +690,8 @@ function openStoryForm(index = null) {
     ? { date: "", title: "", text: "", image: "" }
     : data.stories[index];
 
+  if (!old) return;
+
   showModal(`
     <h3>${index === null ? "Add a chapter" : "Edit chapter"}</h3>
 
@@ -654,7 +707,7 @@ function openStoryForm(index = null) {
 
     <div class="field">
       <label>Story</label>
-      <textarea id="storyText">${escapeHtml(old.text || old.caption)}</textarea>
+      <textarea id="storyText">${escapeHtml(old.text || old.caption || "")}</textarea>
     </div>
 
     <div class="field">
@@ -723,6 +776,7 @@ async function deleteStory(i) {
   if (!isAdmin || !confirm("Hapus cerita ini?")) return;
 
   const old = data.stories[i];
+  if (!old) return;
 
   const { error } = await supabaseClient
     .from("scrapbook_items")
@@ -743,16 +797,16 @@ async function deleteStory(i) {
 // ======================================================
 
 async function saveSettings() {
-  if (!isAdmin) return;
+  if (!isAdmin || !supabaseClient) return;
 
   try {
     let cover_path = data.settings.cover_path || "";
     let about_you_path = data.settings.aboutYouPath || "";
     let tattooed_heart_path = data.settings.tattooedHeartPath || "";
 
-    const cover = document.getElementById("coverInput").files[0];
-    const aboutFile = document.getElementById("aboutYouInput").files[0];
-    const tattooFile = document.getElementById("tattooedHeartInput").files[0];
+    const cover = document.getElementById("coverInput")?.files[0];
+    const aboutFile = document.getElementById("aboutYouInput")?.files[0];
+    const tattooFile = document.getElementById("tattooedHeartInput")?.files[0];
 
     if (cover) {
       cover_path = await uploadImage(cover, "cover");
@@ -856,6 +910,8 @@ let trackUrls = {
 };
 
 function configureTracks() {
+  if (!trackSelect || !audio || !playBtn) return;
+
   trackUrls.about = data.settings.aboutYouPath
     ? publicUrl(data.settings.aboutYouPath)
     : "";
@@ -864,20 +920,24 @@ function configureTracks() {
     ? publicUrl(data.settings.tattooedHeartPath)
     : "";
 
-  const current = trackSelect.value;
-
-  setTrack(current, false);
+  setTrack(trackSelect.value, false);
 }
 
 function setTrack(which, autoplay = false) {
+  if (!audio || !playBtn) return;
+
   const url = trackUrls[which] || "";
 
   const label = which === "about"
     ? "About You · The 1975"
     : "Tattooed Heart · Ariana Grande";
 
-  document.getElementById("musicLabel").textContent =
-    url ? label : label + " · not uploaded";
+  const musicLabel = document.getElementById("musicLabel");
+
+  if (musicLabel) {
+    musicLabel.textContent =
+      url ? label : label + " · not uploaded";
+  }
 
   if (audio.src !== url) {
     audio.pause();
@@ -894,36 +954,42 @@ function setTrack(which, autoplay = false) {
   }
 }
 
-trackSelect.addEventListener("change", e => {
-  setTrack(e.target.value, false);
-});
+if (trackSelect) {
+  trackSelect.addEventListener("change", e => {
+    setTrack(e.target.value, false);
+  });
+}
 
-playBtn.addEventListener("click", async () => {
-  if (!audio.src) {
-    alert("Lagu ini belum diunggah. Login sebagai admin, lalu unggah MP3 di Edit My Website.");
-    return;
-  }
-
-  if (audio.paused) {
-    try {
-      await audio.play();
-      playBtn.textContent = "Ⅱ";
-    } catch {
-      alert("Browser tidak dapat memutar lagu ini.");
+if (playBtn && audio) {
+  playBtn.addEventListener("click", async () => {
+    if (!audio.src) {
+      alert("Lagu ini belum diunggah. Login sebagai admin, lalu unggah MP3 di Edit My Website.");
+      return;
     }
-  } else {
-    audio.pause();
-    playBtn.textContent = "▶";
-  }
+
+    if (audio.paused) {
+      try {
+        await audio.play();
+        playBtn.textContent = "Ⅱ";
+      } catch {
+        alert("Browser tidak dapat memutar lagu ini.");
+      }
+    } else {
+      audio.pause();
+      playBtn.textContent = "▶";
+    }
+  });
+}
+
+document.getElementById("volume")?.addEventListener("input", e => {
+  if (audio) audio.volume = Number(e.target.value);
 });
 
-document.getElementById("volume").addEventListener("input", e => {
-  audio.volume = Number(e.target.value);
-});
-
-audio.addEventListener("ended", () => {
-  playBtn.textContent = "▶";
-});
+if (audio) {
+  audio.addEventListener("ended", () => {
+    if (playBtn) playBtn.textContent = "▶";
+  });
+}
 
 // ======================================================
 // COUNTDOWN
@@ -932,14 +998,27 @@ audio.addEventListener("ended", () => {
 function updateCountdown() {
   const diff = birthdayMoment - Date.now();
 
-  if (diff <= 0) {
-    ["cdDays", "cdHours", "cdMinutes", "cdSeconds"].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = "00";
-    });
+  const daysEl = document.getElementById("cdDays");
+  const hoursEl = document.getElementById("cdHours");
+  const minutesEl = document.getElementById("cdMinutes");
+  const secondsEl = document.getElementById("cdSeconds");
+  const label = document.getElementById("countdownLabel");
 
-    document.getElementById("countdownLabel").textContent =
-      "Today is your day ♡";
+  // If countdown elements are missing, report it without
+  // stopping the rest of the website.
+  if (!daysEl || !hoursEl || !minutesEl || !secondsEl) {
+    console.warn("Countdown elements are missing. Check the IDs in index.html.");
+  }
+
+  if (diff <= 0) {
+    if (daysEl) daysEl.textContent = "00";
+    if (hoursEl) hoursEl.textContent = "00";
+    if (minutesEl) minutesEl.textContent = "00";
+    if (secondsEl) secondsEl.textContent = "00";
+
+    if (label) {
+      label.textContent = "Today is your day ♡";
+    }
 
     if (!birthdayShown) {
       birthdayShown = true;
@@ -954,38 +1033,36 @@ function updateCountdown() {
   const minutes = Math.floor((diff % 3600000) / 60000);
   const seconds = Math.floor((diff % 60000) / 1000);
 
-  document.getElementById("cdDays").textContent =
-    String(days).padStart(2, "0");
+  if (daysEl) daysEl.textContent = String(days).padStart(2, "0");
+  if (hoursEl) hoursEl.textContent = String(hours).padStart(2, "0");
+  if (minutesEl) minutesEl.textContent = String(minutes).padStart(2, "0");
+  if (secondsEl) secondsEl.textContent = String(seconds).padStart(2, "0");
 
-  document.getElementById("cdHours").textContent =
-    String(hours).padStart(2, "0");
-
-  document.getElementById("cdMinutes").textContent =
-    String(minutes).padStart(2, "0");
-
-  document.getElementById("cdSeconds").textContent =
-    String(seconds).padStart(2, "0");
+  if (label) {
+    label.textContent = "Counting down to your special day ♡";
+  }
 }
 
 // ======================================================
 // BIRTHDAY REVEAL & FIREWORKS
 // ======================================================
 
-let fireworksFrame = null;
-
 function launchBirthdayReveal() {
-  // Prevent birthday reveal before the actual birthday.
   if (!isBirthdayUnlocked()) return;
 
   const overlay = document.getElementById("birthdayOverlay");
 
-  overlay.classList.add("show");
+  if (!overlay) {
+    console.warn("Birthday overlay element was not found.");
+    return;
+  }
 
+  overlay.classList.add("show");
   startFireworks();
 }
 
 function closeBirthdayReveal() {
-  document.getElementById("birthdayOverlay").classList.remove("show");
+  document.getElementById("birthdayOverlay")?.classList.remove("show");
 
   if (fireworksFrame) {
     cancelAnimationFrame(fireworksFrame);
@@ -995,7 +1072,16 @@ function closeBirthdayReveal() {
 
 function startFireworks() {
   const canvas = document.getElementById("fireworksCanvas");
+
+  if (!canvas) return;
+
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  if (fireworksFrame) {
+    cancelAnimationFrame(fireworksFrame);
+    fireworksFrame = null;
+  }
 
   let w = canvas.width = window.innerWidth;
   let h = canvas.height = window.innerHeight;
@@ -1040,6 +1126,11 @@ function startFireworks() {
   let tick = 0;
 
   function frame() {
+    if (!document.getElementById("birthdayOverlay")?.classList.contains("show")) {
+      fireworksFrame = null;
+      return;
+    }
+
     ctx.clearRect(0, 0, w, h);
 
     if (tick % 32 === 0) burst();
@@ -1065,7 +1156,6 @@ function startFireworks() {
     ctx.globalAlpha = 1;
 
     tick++;
-
     fireworksFrame = requestAnimationFrame(frame);
   }
 
@@ -1073,15 +1163,56 @@ function startFireworks() {
 }
 
 // ======================================================
+// GLOBAL FUNCTIONS FOR HTML ONCLICK
+// ======================================================
+
+window.adminLogin = adminLogin;
+window.adminLogout = adminLogout;
+window.openPhotoForm = openPhotoForm;
+window.savePhoto = savePhoto;
+window.editPhoto = editPhoto;
+window.deletePhoto = deletePhoto;
+window.openStoryForm = openStoryForm;
+window.saveStory = saveStory;
+window.editStory = editStory;
+window.deleteStory = deleteStory;
+window.saveSettings = saveSettings;
+window.exportBackup = exportBackup;
+window.importBackup = importBackup;
+window.closeModal = closeModal;
+window.closeBirthdayReveal = closeBirthdayReveal;
+window.setTrack = setTrack;
+
+// ======================================================
 // START WEBSITE
 // ======================================================
 
-render();
+function startWebsite() {
+  render();
 
-initCloud().then(() => {
-  configureTracks();
-});
+  // Countdown starts immediately, without waiting for Supabase.
+  updateCountdown();
 
-updateCountdown();
+  // Keep countdown updated every second.
+  setInterval(updateCountdown, 1000);
+
+  // Load cloud data separately.
+  initCloud()
+    .then(() => {
+      configureTracks();
+    })
+    .catch(error => {
+      console.error("Cloud initialization error:", error);
+      status("cloudStatus", "Gagal menghubungkan ke cloud: " + error.message);
+    });
+}
+
+// Wait until HTML is ready before accessing its elements.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", startWebsite, { once: true });
+} else {
+  startWebsite();
+}
+
 
 setInterval(updateCountdown, 1000);
