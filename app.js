@@ -6,13 +6,21 @@ const SUPABASE_ANON_KEY = "sb_publishable_kH6NM2ZmgkgiZbp9E59mDg_UlnyWBSn";
 const BUCKET = "denaya-media";
 const DB_KEY = "denayaBirthday_v1";
 
+// Birthday countdown: 5 December 2026, 00:00 WIB
+const birthdayMoment = new Date("2026-12-05T00:00:00+07:00").getTime();
+let birthdayShown = false;
+
 const blankData = {
   settings: {
     welcome: "Some people make ordinary days feel a little more special. This little website is a place to keep the photos, stories, and moments worth remembering.",
     letter: "Happy birthday, Denaya!\n\nI hope this new chapter brings you happiness, laughter, and countless beautiful memories. Thank you for being part of so many little moments worth keeping.\n\nWith love ♡",
-    cover: "", aboutYouPath: "", tattooedHeartPath: ""
+    cover: "",
+    aboutYouPath: "",
+    tattooedHeartPath: ""
   },
-  memories: [], ariana: [], stories: []
+  memories: [],
+  ariana: [],
+  stories: []
 };
 
 let supabaseClient = null;
@@ -21,7 +29,10 @@ let data = loadLocal();
 
 function loadLocal() {
   try {
-    return { ...structuredClone(blankData), ...JSON.parse(localStorage.getItem(DB_KEY) || "{}") };
+    return {
+      ...structuredClone(blankData),
+      ...JSON.parse(localStorage.getItem(DB_KEY) || "{}")
+    };
   } catch {
     return structuredClone(blankData);
   }
@@ -33,7 +44,11 @@ function persistLocal() {
 
 function escapeHtml(s = "") {
   return String(s).replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
   }[c]));
 }
 
@@ -59,11 +74,17 @@ function status(id, msg) {
 
 function setAdminUI(user) {
   isAdmin = !!user;
+
   document.getElementById("adminLoginPanel").hidden = isAdmin;
   document.getElementById("adminControls").hidden = !isAdmin;
 
-  document.querySelectorAll(".admin-only").forEach(el => el.hidden = !isAdmin);
-  document.querySelectorAll(".card-actions").forEach(el => el.hidden = !isAdmin);
+  document.querySelectorAll(".admin-only").forEach(el => {
+    el.hidden = !isAdmin;
+  });
+
+  document.querySelectorAll(".card-actions").forEach(el => {
+    el.hidden = !isAdmin;
+  });
 
   status(
     "cloudStatus",
@@ -80,6 +101,7 @@ function publicUrl(path) {
 
 async function uploadImage(file, prefix) {
   if (!file) return "";
+
   if (file.size > 8 * 1024 * 1024) {
     throw new Error("Ukuran gambar maksimal 8 MB.");
   }
@@ -92,7 +114,10 @@ async function uploadImage(file, prefix) {
 
   const { error } = await supabaseClient.storage
     .from(BUCKET)
-    .upload(path, file, { cacheControl: "3600", upsert: false });
+    .upload(path, file, {
+      cacheControl: "3600",
+      upsert: false
+    });
 
   if (error) throw error;
   return path;
@@ -101,7 +126,10 @@ async function uploadImage(file, prefix) {
 async function removeImage(path) {
   if (!path || !supabaseClient) return;
 
-  const { error } = await supabaseClient.storage.from(BUCKET).remove([path]);
+  const { error } = await supabaseClient.storage
+    .from(BUCKET)
+    .remove([path]);
+
   if (error) console.warn("Storage cleanup:", error.message);
 }
 
@@ -147,11 +175,16 @@ async function loadCloud() {
   }
 
   if (settings) {
-    next.settings.welcome = settings.welcome_text || blankData.settings.welcome;
-    next.settings.letter = settings.letter_text || blankData.settings.letter;
+    next.settings.welcome =
+      settings.welcome_text || blankData.settings.welcome;
+
+    next.settings.letter =
+      settings.letter_text || blankData.settings.letter;
+
     next.settings.cover = settings.cover_image_path
       ? publicUrl(settings.cover_image_path)
       : "";
+
     next.settings.cover_path = settings.cover_image_path || "";
     next.settings.aboutYouPath = settings.about_you_path || "";
     next.settings.tattooedHeartPath = settings.tattooed_heart_path || "";
@@ -219,12 +252,17 @@ async function initCloud() {
     return;
   }
 
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
 
   try {
     await loadCloud();
 
-    const { data: { session } } = await supabaseClient.auth.getSession();
+    const {
+      data: { session }
+    } = await supabaseClient.auth.getSession();
 
     setAdminUI(session?.user || null);
 
@@ -234,28 +272,45 @@ async function initCloud() {
       setAdminUI(session?.user || null);
     });
 
-    status("cloudStatus", "Terhubung. Data galeri dan pengaturan dibaca dari cloud.");
+    status(
+      "cloudStatus",
+      "Terhubung. Data galeri dan pengaturan dibaca dari cloud."
+    );
   } catch (e) {
-    status("cloudStatus", "Koneksi gagal: " + e.message + ". Periksa policy SELECT dan bucket.");
+    status(
+      "cloudStatus",
+      "Koneksi gagal: " + e.message + ". Periksa policy SELECT dan bucket."
+    );
     console.error(e);
   }
 }
 
 function render() {
-  document.getElementById("welcomeText").textContent = data.settings.welcome || "";
-  document.getElementById("welcomeInput").value = data.settings.welcome || "";
-  document.getElementById("letterInput").value = data.settings.letter || "";
+  document.getElementById("welcomeText").textContent =
+    data.settings.welcome || "";
 
-  document.getElementById("coverPreview").innerHTML = data.settings.cover
-    ? imageMarkup(data.settings.cover, "Cover photo")
-    : "<div class='placeholder'>♡<br><br>Your favourite photo goes here<br><span class='tiny'>Add it in Edit My Website</span></div>";
+  document.getElementById("welcomeInput").value =
+    data.settings.welcome || "";
+
+  document.getElementById("letterInput").value =
+    data.settings.letter || "";
+
+  document.getElementById("coverPreview").innerHTML =
+    data.settings.cover
+      ? imageMarkup(data.settings.cover, "Cover photo")
+      : "<div class='placeholder'>♡<br><br>Your favourite photo goes here<br><span class='tiny'>Add it in Edit My Website</span></div>";
 
   renderGallery("memories", "memoryGallery");
   renderGallery("ariana", "arianaGallery");
   renderTimeline();
 
-  document.querySelectorAll(".card-actions").forEach(el => el.hidden = !isAdmin);
-  document.querySelectorAll(".admin-only").forEach(el => el.hidden = !isAdmin);
+  document.querySelectorAll(".card-actions").forEach(el => {
+    el.hidden = !isAdmin;
+  });
+
+  document.querySelectorAll(".admin-only").forEach(el => {
+    el.hidden = !isAdmin;
+  });
 }
 
 function renderGallery(type, id) {
@@ -347,7 +402,10 @@ async function savePhoto(type, index) {
     let image_path = old.image_path || "";
 
     if (file) {
-      image_path = await uploadImage(file, key === "memories" ? "memory" : key);
+      image_path = await uploadImage(
+        file,
+        key === "memories" ? "memory" : key
+      );
     }
 
     const title = document.getElementById("photoTitle").value;
@@ -461,7 +519,10 @@ async function saveStory(index) {
     };
 
     if (index === null) {
-      const { error } = await supabaseClient.from("scrapbook_items").insert(row);
+      const { error } = await supabaseClient
+        .from("scrapbook_items")
+        .insert(row);
+
       if (error) throw error;
     } else {
       const { error } = await supabaseClient
@@ -503,7 +564,17 @@ async function deleteStory(i) {
   await loadCloud();
 }
 
+// Letter is locked until the birthday countdown reaches zero.
 function openLetter() {
+  if (Date.now() < birthdayMoment) {
+    showModal(`
+      <h3>Still Sealed ♡</h3>
+      <p>This letter is waiting for its special moment.</p>
+      <p>Come back when the countdown reaches zero. ✧</p>
+    `);
+    return;
+  }
+
   showModal(`
     <h3>Dear Denaya ♡</h3>
     <p>${escapeHtml(data.settings.letter || "").replace(/\n/g, "<br>")}</p>
@@ -524,8 +595,14 @@ async function saveSettings() {
     const tattooFile = document.getElementById("tattooedHeartInput").files[0];
 
     if (cover) cover_path = await uploadImage(cover, "cover");
-    if (aboutFile) about_you_path = await uploadAudio(aboutFile, "music/about-you");
-    if (tattooFile) tattooed_heart_path = await uploadAudio(tattooFile, "music/tattooed-heart");
+
+    if (aboutFile) {
+      about_you_path = await uploadAudio(aboutFile, "music/about-you");
+    }
+
+    if (tattooFile) {
+      tattooed_heart_path = await uploadAudio(tattooFile, "music/tattooed-heart");
+    }
 
     const welcome = document.getElementById("welcomeInput").value;
     const letter = document.getElementById("letterInput").value;
@@ -670,10 +747,6 @@ audio.addEventListener("ended", () => {
   playBtn.textContent = "▶";
 });
 
-// Countdown to Denaya's birthday at midnight, West Indonesia Time.
-const birthdayMoment = new Date("2026-12-05T00:00:00+07:00").getTime();
-let birthdayShown = false;
-
 function updateCountdown() {
   const diff = birthdayMoment - Date.now();
 
@@ -683,7 +756,8 @@ function updateCountdown() {
       if (el) el.textContent = "00";
     });
 
-    document.getElementById("countdownLabel").textContent = "Today is your day ♡";
+    document.getElementById("countdownLabel").textContent =
+      "Today is your day ♡";
 
     if (!birthdayShown) {
       birthdayShown = true;
@@ -698,10 +772,17 @@ function updateCountdown() {
   const minutes = Math.floor(diff % 3600000 / 60000);
   const seconds = Math.floor(diff % 60000 / 1000);
 
-  document.getElementById("cdDays").textContent = String(days).padStart(2, "0");
-  document.getElementById("cdHours").textContent = String(hours).padStart(2, "0");
-  document.getElementById("cdMinutes").textContent = String(minutes).padStart(2, "0");
-  document.getElementById("cdSeconds").textContent = String(seconds).padStart(2, "0");
+  document.getElementById("cdDays").textContent =
+    String(days).padStart(2, "0");
+
+  document.getElementById("cdHours").textContent =
+    String(hours).padStart(2, "0");
+
+  document.getElementById("cdMinutes").textContent =
+    String(minutes).padStart(2, "0");
+
+  document.getElementById("cdSeconds").textContent =
+    String(seconds).padStart(2, "0");
 }
 
 let fireworksFrame = null;
@@ -717,6 +798,7 @@ function closeBirthdayReveal() {
 
   if (fireworksFrame) {
     cancelAnimationFrame(fireworksFrame);
+    fireworksFrame = null;
   }
 }
 
@@ -740,7 +822,11 @@ function startFireworks() {
     const y = Math.random() * h * 0.58;
 
     const colors = [
-      "#f5a9cf", "#d9caff", "#fff0b8", "#ffffff", "#c7e8ff"
+      "#f5a9cf",
+      "#d9caff",
+      "#fff0b8",
+      "#ffffff",
+      "#c7e8ff"
     ];
 
     for (let i = 0; i < 55; i++) {
@@ -748,7 +834,8 @@ function startFireworks() {
       const s = 1.2 + Math.random() * 4;
 
       particles.push({
-        x, y,
+        x,
+        y,
         vx: Math.cos(a) * s,
         vy: Math.sin(a) * s,
         life: 65 + Math.random() * 35,
