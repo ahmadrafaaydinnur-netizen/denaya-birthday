@@ -79,7 +79,8 @@ async function loadCloud() {
     next.settings.aboutYouPath=settings.about_you_path||"";
     next.settings.tattooedHeartPath=settings.tattooed_heart_path||"";
   }
-  data=next; persistLocal(); render();
+  next.memory = next.memories;
+data=next; persistLocal(); render();
 }
 async function ensureSettingsRow() {
   const {error}=await supabaseClient.from("site_settings").upsert({id:1,welcome_text:data.settings.welcome,letter_text:data.settings.letter},{onConflict:"id"});
